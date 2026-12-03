@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Online Examination Portal - Login</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f4f6f9; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .card { background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); width: 360px; }
+        h2 { margin-top: 0; color: #333; text-align: center; }
+        input { width: 100%; padding: 10px; margin: 8px 0; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        button { width: 100%; padding: 10px; background: #0056b3; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; margin-top: 10px; }
+        button:hover { background: #004494; }
+        .toggle { text-align: center; margin-top: 15px; font-size: 14px; color: #0056b3; cursor: pointer; }
+        .msg { color: red; font-size: 14px; text-align: center; margin-top: 10px; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h2 id="form-title">Portal Login</h2>
+    <div id="register-fields" style="display:none;">
+        <input type="text" id="name" placeholder="Full Name">
+        <input type="text" id="student_code" placeholder="Student ID (e.g., STU101)">
+    </div>
+    <input type="email" id="email" placeholder="Email Address">
+    <input type="password" id="password" placeholder="Password">
+    <button onclick="handleSubmit()" id="submit-btn">Login</button>
+    <div class="toggle" onclick="toggleMode()" id="toggle-text">New student? Register here</div>
+    <div class="msg" id="message"></div>
+</div>
+
+<script>
+    let isRegister = false;
+
+    function toggleMode() {
+        isRegister = !isRegister;
+        document.getElementById('form-title').innerText = isRegister ? 'Student Registration' : 'Portal Login';
+        document.getElementById('register-fields').style.display = isRegister ? 'block' : 'none';
+        document.getElementById('submit-btn').innerText = isRegister ? 'Register' : 'Login';
+        document.getElementById('toggle-text').innerText = isRegister ? 'Already registered? Login here' : 'New student? Register here';
+        document.getElementById('message').innerText = '';
+    }
+
+    async function handleSubmit() {
+        const email = document.getElementById('email').value;
+        const password = document.getElementById('password').value;
+        const msgEl = document.getElementById('message');
+
+        if (isRegister) {
+            const name = document.getElementById('name').value;
+            const student_code = document.getElementById('student_code').value;
+            const res = await fetch('/api/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, email, password, student_code })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                toggleMode();
+                msgEl.style.color = 'green';
+                msgEl.innerText = data.message;
+            } else {
+                msgEl.style.color = 'red';
+                msgEl.innerText = data.error;
+            }
+        } else {
+            const res = await fetch('/api/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, password })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                localStorage.setItem('token', data.token);
+                localStorage.setItem('role', data.role);
+                window.location.href = data.role === 'admin' ? '/admin.html' : '/student.html';
+            } else {
+                msgEl.style.color = 'red';
+                msgEl.innerText = data.error;
+            }
+        }
+    }
+</script>
+</body>
+</html>

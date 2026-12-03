@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Student Dashboard</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f4f6f9; margin: 0; padding: 20px; }
+        .container { max-width: 800px; margin: auto; background: white; padding: 25px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding-bottom: 15px; }
+        .box { border: 1px solid #ddd; padding: 15px; border-radius: 6px; margin-top: 20px; }
+        video { width: 320px; height: 240px; background: #000; border-radius: 4px; display: block; margin-bottom: 10px; }
+        button { padding: 10px 15px; background: #0056b3; color: white; border: none; border-radius: 4px; cursor: pointer; }
+        button:disabled { background: #ccc; }
+        .badge-ok { color: green; font-weight: bold; }
+        .badge-pending { color: orange; font-weight: bold; }
+        .exam-link { display: inline-block; margin-top: 10px; padding: 12px 20px; background: #28a745; color: white; text-decoration: none; border-radius: 4px; font-weight: bold; }
+        .success-banner { background: #d4edda; color: #155724; padding: 15px; border-radius: 5px; font-weight: bold; margin-top: 20px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h2>Student Dashboard</h2>
+        <button onclick="logout()" style="background:#dc3545;">Logout</button>
+    </div>
+
+    <div class="box" id="profile-box">Loading profile...</div>
+
+    <!-- Verification Section -->
+    <div class="box" id="verification-section">
+        <h3>Step 1: Identity & Camera Verification</h3>
+        <p>You must test your camera and upload your Student ID card to unlock your examination link.</p>
+        
+        <video id="webcam" autoplay playsinline></video>
+        <button type="button" onclick="startCamera()">1. Check Camera Access</button>
+        <span id="cam-status" style="margin-left:10px; font-weight:bold;"></span>
+
+        <div style="margin-top: 15px;">
+            <label><strong>2. Upload Student ID Card Photo:</strong></label><br><br>
+            <input type="file" id="id-card-input" accept="image/*">
+        </div>
+
+        <br>
+        <button onclick="submitVerification()">Complete Verification</button>
+    </div>
+
+    <!-- Exam Link Section -->
+    <div class="box" id="exam-section" style="display:none;">
+        <h3>Step 2: Examination Access</h3>
+        <p><strong>Instructions:</strong></p>
+        <ul>
+            <li>The exam consists of 3 sections: <strong>Aptitude, Reasoning, and Logical Thinking</strong>.</li>
+            <li><strong>Security Warning:</strong> Your unique link can only be opened a <strong>maximum of 2 times</strong>. On the 3rd attempt, access will be permanently blocked.</li>
+        </ul>
+        <div id="link-container"></div>
+    </div>
+
+    <div id="submission-banner" class="success-banner" style="display:none;">
+        Your examination has been submitted successfully!
+    </div>
+</div>
+
+<script>
+    const token = localStorage.getItem('token');
+    if (!token || localStorage.getItem('role') !== 'student') window.location.href = '/index.html';
+
+    let cameraChecked = false;
+
+    async function loadProfile() {
+        const res = await fetch('/api/student/profile', {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (!res.ok) return logout();
+        const user = await res.json();
+
+        document.getElementById('profile-box').innerHTML = `
+            <strong>Name:</strong> ${user.name} | <strong>Student ID:</strong> ${user.student_code} | <strong>Email:</strong> ${user.email}<br><br>
+            <strong>Verification Status:</strong> ${user.camera_verified ? '<span class="badge-ok">Verified ✔</span>' : '<span class="badge-pending">Pending Verification</span>'}
+        `;
+
+        if (user.exam_submitted) {
+            document.getElementById('verification-section').style.display = 'none';
+            document.getElementById('exam-section').style.display = 'none';
+            document.getElementById('submission-banner').style.display = 'block';
+            return;
+        }
+
+        if (user.camera_verified && user.exam_token) {
+            document.getElementById('verification-section').style.display = 'none';
+            document.getElementById('exam-section').style.display = 'block';
+            document.getElementById('link-container').innerHTML = `
+                <p>Link Openings Used: <strong>${user.link_open_count} / 2</strong></p>
+                <a class="exam-link" href="/exam.html?token=${user.exam_token}">Start Examination Now</a>
+            `;
+        }
+    }
+
+    async function startCamera() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+            document.getElementById('webcam').srcObject = stream;
+            cameraChecked = true;
+            document.getElementById('cam-status').innerText = 'Camera Working ✔';
+            document.getElementById('cam-status').style.color = 'green';
+        } catch (err) {
+            alert('Camera access denied or unavailable. Please allow camera permissions.');
+        }
+    }
+
+    async function submitVerification() {
+        const fileInput = document.getElementById('id-card-input');
+        if (!cameraChecked) return alert('Please verify your camera first.');
+        if (!fileInput.files[0]) return alert('Please upload your Student ID card photo.');
+
+        const formData = new FormData();
+        formData.append('cameraVerified', 'true');
+        formData.append('idCard', fileInput.files[0]);
+
+        const res = await fetch('/api/student/verify', {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` },
+            body: formData
+        });
+        const data = await res.json();
+        if (res.ok) {
+            alert(data.message);
+            loadProfile();
+        } else {
+            alert(data.error);
+        }
+    }
+
+    function logout() {
+        localStorage.clear();
+        window.location.href = '/index.html';
+    }
+
+    loadProfile();
+</script>
+</body>
+</html>

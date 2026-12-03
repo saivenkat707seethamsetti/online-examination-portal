@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Online Examination</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f4f6f9; padding: 20px; }
+        .container { max-width: 800px; margin: auto; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .blocked { color: #721c24; background: #f8d7da; padding: 20px; border-radius: 6px; text-align: center; font-weight: bold; }
+        .section-title { background: #0056b3; color: white; padding: 10px; border-radius: 4px; margin-top: 25px; }
+        .question { margin: 15px 0; padding-bottom: 10px; border-bottom: 1px solid #eee; }
+        button { padding: 12px 25px; background: #28a745; color: white; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; margin-top: 20px; }
+    </style>
+</head>
+<body>
+<div class="container" id="main-container">
+    <h2>Validating Examination Link...</h2>
+</div>
+
+<script>
+    const token = localStorage.getItem('token');
+    const urlParams = new URLSearchParams(window.location.search);
+    const examToken = urlParams.get('token');
+
+    if (!token || !examToken) window.location.href = '/index.html';
+
+    async function initExam() {
+        const container = document.getElementById('main-container');
+        const res = await fetch(`/api/exam/access/${examToken}`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+            container.innerHTML = `
+                <div class="blocked">
+                    <h3>Access Denied</h3>
+                    <p>${data.error}</p>
+                    <a href="/student.html">Return to Dashboard</a>
+                </div>
+            `;
+            return;
+        }
+
+        let html = `
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <h2>Online Examination</h2>
+                <span style="background:#fff3cd; padding:6px 12px; border-radius:4px; font-weight:bold;">${data.message}</span>
+            </div>
+            <form id="exam-form">
+        `;
+
+        const sections = [
+            { key: 'aptitude', title: 'Section A – Aptitude' },
+            { key: 'reasoning', title: 'Section B – Reasoning' },
+            { key: 'logical', title: 'Section C – Logical Thinking' }
+        ];
+
+        sections.forEach(sec => {
+            html += `<div class="section-title">${sec.title}</div>`;
+            data.questions[sec.key].forEach((q, idx) => {
+                html += `<div class="question"><p><strong>Q${idx + 1}. ${q.q}</strong></p>`;
+                q.options.forEach((opt, optIdx) => {
+                    html += `<label style="display:block; margin:5px 0;">
+                                <input type="radio" name="${q.id}" value="${optIdx}" required> ${opt}
+                             </label>`;
+                });
+                html += `</div>`;
+            });
+        });
+
+        html += `<button type="submit">Submit Examination</button></form>`;
+        container.innerHTML = html;
+
+        document.getElementById('exam-form').addEventListener('submit', submitExam);
+    }
+
+    async function submitExam(e) {
+        e.preventDefault();
+        const formData = new FormData(e.target);
+        const answers = {};
+        for (let [key, val] of formData.entries()) {
+            answers[key] = parseInt(val);
+        }
+
+        const res = await fetch('/api/exam/submit', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ answers })
+        });
+        const data = await res.json();
+
+        if (res.ok) {
+            document.getElementById('main-container').innerHTML = `
+                <div style="background:#d4edda; color:#155724; padding:30px; border-radius:8px; text-align:center;">
+                    <h2>${data.message}</h2>
+                    <p>You may now return to your dashboard.</p>
+                    <a href="/student.html">Go to Student Dashboard</a>
+                </div>
+            `;
+        } else {
+            alert(data.error);
+        }
+    }
+
+    initExam();
+</script>
+</body>
+</html>
